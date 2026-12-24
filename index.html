@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/assets/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script>
+      {
+        // Pick the theme before the first paint. App.svelte applies the same rules.
+        let theme
+        try {
+          theme = location.pathname.startsWith('/embed/')
+            ? new URLSearchParams(location.search).get('theme')
+            : localStorage.getItem('theme')
+        } catch {
+          // Browsers can deny access to site storage.
+        }
+        if (
+          theme === 'dark' ||
+          (theme !== 'light' &&
+            matchMedia('(prefers-color-scheme: dark)').matches)
+        )
+          document.documentElement.classList.add('dark')
+      }
+    </script>
+    <title>npm downloads – Compare npm package downloads</title>
+    <meta
+      name="description"
+      content="See how many times any npm package is downloaded over time, and compare up to five packages on one chart."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="npm downloads" />
+    <meta property="og:title" content="npm downloads" />
+    <meta
+      property="og:description"
+      content="Compare npm package downloads over time."
+    />
+    <meta property="og:image" content="https://npmdownloads.com/social.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="npm downloads: compare npm package downloads over time"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
