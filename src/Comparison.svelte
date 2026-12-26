@@ -4,12 +4,11 @@
   import {
     earliest,
     ranges,
-    intervals,
     shift,
     windowFor,
     periods,
     total,
-    growth,
+    yearChange,
     type Range,
   } from './dates'
   import MetricHeader from './MetricHeader.svelte'
@@ -33,6 +32,17 @@
     latest: string
     chart?: Exporter | null
   } = $props()
+  const aggregations = [
+    { label: 'Daily', view: { interval: 'daily', smooth: false } },
+    { label: '7-day avg', view: { interval: 'daily', smooth: true } },
+    { label: 'Weekly', view: { interval: 'weekly', smooth: false } },
+    { label: 'Monthly', view: { interval: 'monthly', smooth: false } },
+  ] as const
+  const aggregation = $derived(
+    aggregations.find(
+      (a) => a.view.interval === view.interval && a.view.smooth === view.smooth,
+    )!,
+  )
   const metric = $derived(
     view.smooth
       ? '7-day average'
@@ -46,7 +56,17 @@
   const first = $derived(windowDates.first)
   const end = $derived(windowDates.end)
   const names = $derived(view.names)
-  const color = (i: number) => 'var(--color-chart-' + (i + 1) + ')'
+  // A package keeps its color while others come and go.
+  const slots: string[] = Array(5).fill('')
+  const colors = $derived.by(() => {
+    for (const name of names)
+      if (!slots.includes(name))
+        slots[slots.findIndex((slot) => !names.includes(slot))] = name
+    return names.map(
+      (name) => 'var(--color-chart-' + (slots.indexOf(name) + 1) + ')',
+    )
+  })
+  const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 })
   const format = new Intl.NumberFormat('en-US', {
     notation: 'compact',
     maximumFractionDigits: 2,
@@ -106,8 +126,9 @@
       return [
         {
           name,
-          color: color(i),
+          color: colors[i],
           values,
+          digits: Math.max(...values.map((v) => number.format(v).length)),
           week: counts.length >= 7 ? total(counts.slice(-7)) : null,
           month: counts.length >= 30 ? total(counts.slice(-30)) : null,
           sum: total(
@@ -115,10 +136,14 @@
               (Date.parse(windowDates.start) - Date.parse(first)) / 86400000,
             ),
           ),
-          change: growth(values),
+          change: yearChange(counts),
         },
       ]
     }),
+  )
+  let hovered = $state<number | null>(null)
+  const index = $derived(
+    hovered != null && hovered < dates.length ? hovered : dates.length - 1,
   )
   const visible = $derived(rows.filter((r) => !view.hidden.includes(r.name)))
 
@@ -173,100 +198,60 @@
 {#if embed}
   <h2 class="pr-28 text-sm leading-5 font-semibold">{title}</h2>
 {:else}
-  <h2 class="text-lg font-semibold tracking-tight sm:text-2xl">{metric}</h2>
-
-  <div class="my-3 flex flex-wrap items-center justify-between gap-3 sm:my-4">
-    <div class="flex flex-wrap gap-2">
-      {#each names as name, i (name)}
-        {const hidden = $derived(view.hidden.includes(name))}
-        <div
-          class="flex min-w-0 items-center rounded-md border border-line text-sm"
-        >
+  <div
+    class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
+  >
+    <h2 class="text-lg font-semibold tracking-tight sm:text-2xl">{metric}</h2>
+    <div class="flex flex-wrap items-center gap-3 text-sm text-muted sm:gap-6">
+      <select
+        class="sm:hidden"
+        aria-label="Date range"
+        value={view.range}
+        onchange={(e) => changeRange(e.currentTarget.value as Range)}
+      >
+        {#each Object.keys(ranges) as r (r)}<option value={r}>
+            {r}
+          </option>{/each}
+      </select>
+      <div role="group" aria-label="Date range" class="hidden sm:flex">
+        {#each Object.keys(ranges) as r (r)}
           <button
-            class="flex min-w-0 items-center gap-2 px-2 py-1.5 font-mono aria-[pressed=false]:opacity-50"
-            aria-pressed={!hidden}
-            aria-label={'Show ' + name + ' on chart'}
-            title={name}
-            onpointerenter={() => (highlight = name)}
-            onpointerleave={() => (highlight = '')}
-            onfocus={() => (highlight = name)}
-            onblur={() => (highlight = '')}
-            disabled={!hidden && view.hidden.length === names.length - 1}
-            onclick={() =>
-              update({
-                hidden: hidden
-                  ? view.hidden.filter((n) => n !== name)
-                  : [...view.hidden, name],
-              })}
+            class="choice"
+            aria-pressed={r === view.range}
+            onclick={() => changeRange(r as Range)}
           >
-            <span
-              class="size-2.5 shrink-0 rounded-full"
-              style:background={color(i)}
-            ></span>
-            <span class={['max-w-48 truncate', hidden && 'line-through']}>
-              {name}
-            </span>
+            {r}
           </button>
-          {#if names.length > 1}<button
-              aria-label={'Remove ' + name}
-              onclick={() => remove(name)}
-              class="px-2 py-1 text-muted hover:text-ink"
-            >
-              ×
-            </button>{/if}
-        </div>
-      {/each}
-    </div>
-    <div class="hidden flex-wrap sm:flex">
-      {#each Object.keys(ranges) as r (r)}
-        <button
-          class="choice"
-          aria-pressed={r === view.range}
-          onclick={() => changeRange(r as Range)}
-        >
-          {r}
-        </button>
-      {/each}
+        {/each}
+      </div>
+      <select
+        class="sm:hidden"
+        aria-label="Aggregation"
+        value={aggregation.label}
+        onchange={(e) =>
+          update(aggregations[e.currentTarget.selectedIndex].view)}
+      >
+        {#each aggregations as { label } (label)}<option value={label}>
+            {label}
+          </option>{/each}
+      </select>
+      <div role="group" aria-label="Aggregation" class="hidden sm:flex">
+        {#each aggregations as { label, view } (label)}
+          <button
+            class="choice"
+            aria-pressed={label === aggregation.label}
+            onclick={() => update(view)}
+          >
+            {label}
+          </button>
+        {/each}
+      </div>
     </div>
   </div>
-  <div class="flex flex-wrap items-center gap-3 text-sm text-muted">
-    <select
-      class="sm:hidden"
-      aria-label="Date range"
-      value={view.range}
-      onchange={(e) => changeRange(e.currentTarget.value as Range)}
+  {#if view.range === 'Custom'}
+    <div
+      class="mt-3 flex flex-wrap items-center gap-3 text-sm text-muted lg:justify-end"
     >
-      {#each Object.keys(ranges) as r (r)}<option value={r}>{r}</option>{/each}
-    </select>
-    <select
-      aria-label="Aggregation"
-      value={view.interval}
-      onchange={(e) => {
-        const interval = intervals[e.currentTarget.selectedIndex]
-        update({ interval, smooth: interval === 'daily' && view.smooth })
-      }}
-    >
-      {#each intervals as interval (interval)}<option value={interval}>
-          {interval[0].toUpperCase() + interval.slice(1)}
-        </option>{/each}
-    </select>
-    {#if view.interval === 'daily'}
-      <label class="flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={view.smooth}
-          onchange={() => update({ smooth: !view.smooth })}
-        /> 7-day average
-      </label>
-    {/if}
-    <label class="flex items-center gap-2">
-      <input
-        type="checkbox"
-        checked={view.log}
-        onchange={() => update({ log: !view.log })}
-      /> Log scale
-    </label>
-    {#if view.range === 'Custom'}
       {#each ['from', 'to'] as const as field (field)}
         <label>
           {field === 'from' ? 'From' : 'To'}
@@ -287,12 +272,66 @@
           />
         </label>
       {/each}
-    {/if}
-    {#if beforeZoom}
-      <button class="action" onclick={() => update(beforeZoom)}>
-        Reset zoom
-      </button>
-    {/if}
+      {#if beforeZoom}
+        <button class="action" onclick={() => update(beforeZoom)}>
+          Reset zoom
+        </button>
+      {/if}
+    </div>
+  {/if}
+
+  <div class="mt-4 flex flex-wrap gap-2">
+    {#each names as name, i (name)}
+      {const hidden = $derived(view.hidden.includes(name))}
+      {const row = $derived(rows.find((r) => r.name === name))}
+      <div
+        class="flex min-w-0 grow items-center rounded-md border border-line text-sm sm:grow-0"
+      >
+        <button
+          class="flex min-w-0 grow items-center gap-2 px-2 py-1.5 text-left font-mono aria-[pressed=false]:opacity-50"
+          aria-pressed={!hidden}
+          aria-label={'Show ' + name + ' on chart'}
+          title={name}
+          onpointerenter={() => (highlight = name)}
+          onpointerleave={() => (highlight = '')}
+          onfocus={() => (highlight = name)}
+          onblur={() => (highlight = '')}
+          disabled={!hidden && view.hidden.length === names.length - 1}
+          onclick={() =>
+            update({
+              hidden: hidden
+                ? view.hidden.filter((n) => n !== name)
+                : [...view.hidden, name],
+            })}
+        >
+          <span
+            class="size-2.5 shrink-0 rounded-full"
+            style:background={colors[i]}
+          ></span>
+          <span class="flex min-w-0 flex-col sm:flex-row sm:gap-2">
+            <span class={['max-w-48 truncate', hidden && 'line-through']}>
+              {name}
+            </span>
+            {#if row && dates.length > 1}
+              <!-- Room for the longest value keeps chips still while inspecting. -->
+              <strong
+                class="text-xs font-medium sm:text-sm"
+                style:min-width={row.digits + 'ch'}
+              >
+                {number.format(row.values[index])}
+              </strong>
+            {/if}
+          </span>
+        </button>
+        {#if names.length > 1}<button
+            aria-label={'Remove ' + name}
+            onclick={() => remove(name)}
+            class="px-2 py-1 text-muted hover:text-ink"
+          >
+            ×
+          </button>{/if}
+      </div>
+    {/each}
   </div>
 {/if}
 
@@ -306,7 +345,7 @@
         'text-sm wrap-anywhere text-muted',
         rows.length
           ? 'mt-3'
-          : 'my-6 grid h-80 place-items-center rounded-lg bg-line/40 motion-safe:animate-pulse',
+          : 'my-6 grid h-chart place-items-center rounded-lg bg-line/40 motion-safe:animate-pulse',
       ]}
     >
       Loading {pending.join(', ')}…
@@ -335,12 +374,14 @@
         </p>{/if}
     {:else}
       {#await chartModule}
-        <p role="status" class="h-80 py-28 text-center text-muted">
+        <p role="status" class="h-chart py-28 text-center text-muted">
           Loading chart…
         </p>
       {:then module}
         <module.default
           bind:this={chart}
+          bind:hovered
+          {index}
           {dates}
           smooth={view.smooth}
           rows={visible}
@@ -349,6 +390,7 @@
           {dark}
           {highlight}
           zoom={embed ? undefined : zoom}
+          toggleLog={() => update({ log: !view.log })}
           {title}
         />
       {:catch}
@@ -388,8 +430,8 @@
                 explanation={`All downloads from ${windowDates.start} through ${end} (UTC), including partial weeks and months.`}
               />
               <MetricHeader
-                label="Growth"
-                explanation={`Percentage change from the first nonzero period to the last complete period${view.smooth ? ' using 7-day averages' : ''}.`}
+                label="1Y change"
+                explanation={`Downloads over the 30 days ending ${end} (UTC), compared with the same 30 days a year earlier.`}
               />
               <th>Latest</th>
             </tr>

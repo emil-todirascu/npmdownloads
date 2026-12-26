@@ -31,14 +31,20 @@ export function downloadCsv(
   )
 }
 
+const sans = "'Geist Variable', sans-serif"
+const mono = "'Geist Mono Variable', monospace"
+
 export async function downloadChart(
   options: uPlot.Options,
   data: uPlot.AlignedData,
+  values: string[],
   title: string,
-  range: string,
+  subtitle: string,
+  end: string,
   background: string,
   ink: string,
 ) {
+  await document.fonts.ready
   // Render at a fixed width so a phone produces the same layout as a desktop.
   const canvas = document.createElement('canvas')
   canvas.width = 1600
@@ -47,19 +53,21 @@ export async function downloadChart(
   ctx.fillStyle = background
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.fillStyle = ink
-  ctx.font = '600 42px system-ui'
+  ctx.font = '600 42px ' + sans
   ctx.fillText(title, 60, 78)
-  ctx.font = '24px system-ui'
-  ctx.fillText(range, 60, 124)
+  ctx.font = '24px ' + sans
+  ctx.fillText(subtitle, 60, 124)
   ctx.textAlign = 'right'
   ctx.fillText('npm downloads', 1540, 76)
   ctx.textAlign = 'left'
-  ctx.font = '22px monospace'
   let x = 60,
     y = 180
-  for (const series of options.series.slice(1)) {
-    const label = String(series.label)
-    const width = Math.min(1420, ctx.measureText(label).width)
+  for (const [i, series] of options.series.slice(1).entries()) {
+    const label = series.label + ' '
+    ctx.font = '22px ' + mono
+    const valueWidth = ctx.measureText(values[i]).width
+    const labelWidth = Math.min(1420 - valueWidth, ctx.measureText(label).width)
+    const width = labelWidth + valueWidth
     if (x + width + 28 > 1540) {
       x = 60
       y += 38
@@ -69,7 +77,9 @@ export async function downloadChart(
     ctx.arc(x + 8, y - 7, 8, 0, 2 * Math.PI)
     ctx.fill()
     ctx.fillStyle = ink
-    ctx.fillText(label, x + 28, y, 1420)
+    ctx.fillText(label, x + 28, y, labelWidth)
+    ctx.font = '600 22px ' + mono
+    ctx.fillText(values[i], x + 28 + labelWidth, y)
     x += width + 72
   }
   const height = 840 - y
@@ -83,7 +93,7 @@ export async function downloadChart(
           height,
           axes: options.axes!.map((axis, i) => ({
             ...axis,
-            font: '20px system-ui',
+            font: '20px ' + sans,
             size: i ? 118 : 48,
             space: i ? 64 : 140,
           })),
@@ -101,5 +111,5 @@ export async function downloadChart(
     canvas.toBlob(resolve),
   )
   if (!blob) throw new Error('PNG generation failed')
-  download(blob, range.slice(-10) + '.png')
+  download(blob, end + '.png')
 }

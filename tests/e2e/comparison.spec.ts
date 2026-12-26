@@ -52,7 +52,7 @@ test('search by keyboard, compare totals and inspect weekly downloads', async ({
     '140',
     '370',
     '3.72K',
-    '+100.0%',
+    '+23.3%',
     '1.2.3 ↗',
   ])
   await page.keyboard.press('/')
@@ -70,8 +70,20 @@ test('search by keyboard, compare totals and inspect weekly downloads', async ({
   await expect(slider).toHaveAttribute('aria-valuetext', /vite 140/)
   await slider.press('ArrowLeft')
   await expect(slider).toHaveAttribute('aria-valuetext', /vite 70/)
+  await expect(
+    page.getByRole('button', { name: 'Show vite on chart' }),
+  ).toHaveText(/vite\s*70/)
   await page.getByRole('button', { name: 'Remove @types/node' }).click()
   await expect(page.getByRole('row', { name: /@types\/node/ })).toHaveCount(0)
+})
+
+test('packages keep their color when another is removed', async ({ page }) => {
+  await page.goto('/compare/vite,rollup,react')
+  const dot = page.getByRole('row', { name: /react/ }).locator('th span')
+  const color = await dot.evaluate((el) => getComputedStyle(el).backgroundColor)
+  await page.getByRole('button', { name: 'Remove vite' }).click()
+  await expect(page.getByRole('rowheader')).toHaveText(['rollup', 'react'])
+  await expect(dot).toHaveCSS('background-color', color)
 })
 
 test('copied link and browser history restore the comparison', async ({
@@ -81,7 +93,7 @@ test('copied link and browser history restore the comparison', async ({
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/compare/vite,@types/node')
   await page.getByRole('button', { name: '7D' }).click()
-  await page.getByLabel('7-day average').check()
+  await page.getByRole('button', { name: '7-day avg' }).click()
   const toggle = page.getByRole('button', { name: 'Show vite on chart' })
   await toggle.click()
   await page.getByRole('button', { name: 'Share' }).click()
@@ -93,7 +105,10 @@ test('copied link and browser history restore the comparison', async ({
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   await page.goto(link)
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
-  await expect(page.getByLabel('7-day average')).toBeChecked()
+  await expect(page.getByRole('button', { name: '7-day avg' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
   await expect(page.getByRole('slider')).toHaveAttribute('max', '6')
 })
 
@@ -215,7 +230,7 @@ test('metric explanations appear on hover and keyboard focus', async ({
   await expect(tip).toHaveCount(0)
   await page.getByRole('button', { name: 'About Period total' }).focus()
   await page.keyboard.press('Tab')
-  await expect(tip).toContainText('using 7-day averages')
+  await expect(tip).toContainText('a year earlier')
   await page.keyboard.press('Escape')
   await expect(tip).toHaveCount(0)
 })
@@ -266,7 +281,7 @@ test.describe('mobile', () => {
     page,
   }) => {
     await page.goto('/compare/vite,rollup,@types/node')
-    await page.getByLabel('Date range').selectOption('7D')
+    await page.getByRole('combobox', { name: 'Date range' }).selectOption('7D')
     const slider = page.getByRole('slider')
     await expect(slider).toHaveAttribute('max', '6')
     expect(
@@ -438,7 +453,7 @@ test('five full histories render and switching views reuses the data', async ({
     requests.filter((url) => url.includes('/downloads/range/')).length
   const count = historyRequests()
   expect(count).toBeGreaterThan(5)
-  await page.getByLabel('Aggregation').selectOption('monthly')
+  await page.getByRole('button', { name: 'Monthly' }).click()
   await expect(slider).toHaveAttribute('max', '118')
   expect(historyRequests()).toBe(count)
   expect(requests.some((url) => url.includes('/assets/export-'))).toBe(false)
@@ -519,7 +534,7 @@ test.describe('chart labels', () => {
             x + this.measureText(text).actualBoundingBoxRight <=
               this.canvas.width,
           )
-        if (this.canvas.width === 1600 && text.includes(' – '))
+        if (this.canvas.width === 1600 && text.includes(' · values for '))
           document.documentElement.dataset.exportRange = text
         this.canvas.dataset['tick' + Math.round(x) + '_' + Math.round(y)] = text
         draw.call(this, text, x, y, ...args)
@@ -614,7 +629,7 @@ test.describe('chart labels', () => {
     await page.getByRole('button', { name: 'Save as PNG' }).click()
     await expect(page.locator('html')).toHaveAttribute(
       'data-export-range',
-      '2024-12-25 – 2024-12-31',
+      'Dec 25 – 31, 2024 · values for Dec 25 – 31, 2024',
     )
     await expect(page.locator('html')).toHaveAttribute('data-tick-fits', 'true')
   })
@@ -671,7 +686,7 @@ test('switching away from All stops obsolete chunks and keeps the selected range
   await page.waitForLoadState('networkidle')
   expect(paths).toEqual([
     '/downloads/range/2015-01-10:2016-05-23/vite',
-    '/downloads/range/2024-12-02:2024-12-31/vite',
+    '/downloads/range/2023-12-03:2024-12-31/vite',
   ])
   await expect(page.getByRole('slider')).toHaveAttribute('max', '6')
 })

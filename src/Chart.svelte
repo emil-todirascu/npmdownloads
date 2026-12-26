@@ -12,7 +12,10 @@
     dark,
     title,
     highlight,
+    index,
+    hovered = $bindable(),
     zoom,
+    toggleLog,
   }: {
     dates: Period[]
     rows: {
@@ -26,7 +29,10 @@
     dark: boolean
     title: string
     highlight: string
+    index: number
+    hovered: number | null
     zoom?: (from: string, to: string) => void
+    toggleLog: () => void
   } = $props()
   let host: HTMLDivElement
   let plot = $state.raw<uPlot>()
@@ -44,7 +50,11 @@
     const original = plot
     const settings = options
     const label = title
-    const range = startOf(dates[0]) + ' – ' + dates.at(-1)!.end
+    const last = dates.at(-1)!
+    const subtitle =
+      formatRange(startOf(dates[0]), last.end) +
+      ' · values for ' +
+      formatRange(last.start, last.end)
     const style = getComputedStyle(document.documentElement)
     const background = style.backgroundColor,
       ink = style.color
@@ -54,8 +64,10 @@
       await downloadChart(
         settings,
         original.data,
+        packages.map((row) => compact.format(row.values.at(-1)!)),
         label,
-        range,
+        subtitle,
+        last.end,
         background,
         ink,
       )
@@ -72,10 +84,6 @@
   }
 
   let inspectedTime: number | undefined
-  let hovered = $state<number | null>(null)
-  const index = $derived(
-    hovered != null && hovered < dates.length ? hovered : dates.length - 1,
-  )
   const current = $derived(dates[index])
   const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 })
   const day = 86400
@@ -89,6 +97,8 @@
     year: 'numeric',
     timeZone: 'UTC',
   })
+  const formatRange = (start: string, end: string) =>
+    date.formatRange(new Date(start), new Date(end))
 
   function logRange(min: number | null, max: number | null): [number, number] {
     if (!min || !max) return [1, 10]
@@ -248,35 +258,43 @@
   })
 </script>
 
-<div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+<div class="mt-4 flex items-center justify-between gap-2">
   <span class="text-sm text-muted">
-    {date.formatRange(new Date(current.start), new Date(current.end))}
+    {formatRange(current.start, current.end)}
   </span>
   {#if zoom}
-    <button
-      class="action hidden aria-pressed:bg-line pointer-coarse:block"
-      aria-pressed={selecting}
-      onclick={() => (selecting = !selecting)}
-    >
-      Zoom
-    </button>
+    <div class="flex shrink-0 items-center gap-3">
+      <label class="flex items-center gap-2 text-sm text-muted">
+        <input type="checkbox" checked={log} onchange={toggleLog} /> Log scale
+      </label>
+      <button
+        class="action hidden aria-pressed:bg-line pointer-coarse:block"
+        aria-pressed={selecting}
+        onclick={() => (selecting = !selecting)}
+      >
+        Zoom
+      </button>
+    </div>
   {/if}
 </div>
-<div class="flex flex-wrap items-baseline gap-x-5 gap-y-1 py-3 text-sm">
-  {#each rows as row (row.name)}
-    <span class="flex min-w-0 items-center gap-2 font-mono">
-      <span class="size-2 shrink-0 rounded-full" style:background={row.color}
-      ></span>
-      <span class="max-w-40 truncate" title={row.name}>{row.name}</span>
-      <strong class="font-medium">
-        {number.format(row.values[index])}
-      </strong>
-    </span>
-  {/each}
-</div>
+<!-- An embed cannot zoom and has no package controls to show the values. -->
+{#if !zoom}
+  <div class="flex flex-wrap items-baseline gap-x-5 gap-y-1 py-3 text-sm">
+    {#each rows as row (row.name)}
+      <span class="flex min-w-0 items-center gap-2 font-mono">
+        <span class="size-2 shrink-0 rounded-full" style:background={row.color}
+        ></span>
+        <span class="max-w-40 truncate" title={row.name}>{row.name}</span>
+        <strong class="font-medium">
+          {number.format(row.values[index])}
+        </strong>
+      </span>
+    {/each}
+  </div>
+{/if}
 <!-- An embed gives the chart whatever height is left in its frame. -->
 <div
-  class="relative h-80 in-[.embed]:h-auto in-[.embed]:min-h-0 in-[.embed]:flex-1"
+  class="relative h-chart in-[.embed]:h-auto in-[.embed]:min-h-0 in-[.embed]:flex-1"
 >
   <div
     bind:this={host}

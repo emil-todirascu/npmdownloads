@@ -33,8 +33,8 @@ export function windowFor(
   const days = (Date.parse(end) - Date.parse(earliest)) / 86400000 + 1
   const start =
     range === 'Custom' ? from : shift(end, 1 - Math.min(days, ranges[range]))
-  // Include enough preceding days for trailing totals and the moving average.
-  const first = earlier(shift(end, -29), shift(start, -6))
+  // Include enough preceding days for the yearly change and the moving average.
+  const first = earlier(shift(end, -394), shift(start, -6))
   return { start, end, first: first < earliest ? earliest : first }
 }
 
@@ -74,9 +74,8 @@ export function periods(
   return result.reverse()
 }
 export const total = (counts: number[]) => counts.reduce((sum, n) => sum + n, 0)
-// Percentage change from the first period with downloads to the last one.
-export function growth(values: number[]) {
-  const base = values.findIndex((v) => v > 0)
-  if (base < 0 || base === values.length - 1) return null
-  return 100 * (values.at(-1)! / values[base] - 1)
+// Percentage change of the last 30 days against the same days a year earlier.
+export function yearChange(counts: number[]) {
+  const base = counts.length < 395 ? 0 : total(counts.slice(-395, -365))
+  return base ? 100 * (total(counts.slice(-30)) / base - 1) : null
 }

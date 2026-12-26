@@ -122,7 +122,7 @@
     {@render comparison()}
   </main>
 {:else}
-  <div class="mx-auto max-w-[1200px] px-4 sm:px-8">
+  <div class="mx-auto max-w-[1600px] px-4 sm:px-8">
     <header
       class="flex flex-wrap items-center justify-between gap-4 border-b border-line py-5"
     >

@@ -18,6 +18,8 @@
   --color-chart-3: #c26a0c;
   --color-chart-4: #07865e;
   --color-chart-5: #c43768;
+  /* Fill tall windows while leaving room for the controls and the table. */
+  --spacing-chart: clamp(20rem, 100svh - 34rem, 40rem);
 }
 
 :root {
@@ -64,6 +66,10 @@ main {
   select,
   input[type='date'] {
     @apply rounded-md border border-line bg-surface px-2 py-1.5 text-ink;
+  }
+  select {
+    @apply appearance-none bg-[right_0.75rem_center] bg-no-repeat pr-8;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23888' stroke-width='1.5'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E");
   }
   th,
   td {
