@@ -459,6 +459,32 @@ test('five full histories render and switching views reuses the data', async ({
   expect(requests.some((url) => url.includes('/assets/export-'))).toBe(false)
 })
 
+test('a reload reuses saved history until npm reports a new day', async ({
+  page,
+}) => {
+  const requests: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/downloads/range/'))
+      requests.push(request.url())
+  })
+  const total = page.getByRole('row', { name: /vite/ }).getByRole('cell')
+  await page.goto('/compare/vite')
+  await expect(total.first()).toHaveText('140')
+  expect(requests).toHaveLength(1)
+  await page.reload()
+  await expect(total.first()).toHaveText('140')
+  expect(requests).toHaveLength(1)
+  await page.route('**/downloads/point/last-day', (route) =>
+    route.fulfill({ json: { end: '2025-01-01' } }),
+  )
+  await page.reload()
+  await expect(total.first()).toHaveText('140')
+  expect(requests).toHaveLength(2)
+  expect(await page.evaluate(() => caches.keys())).toEqual([
+    'npm-history-2025-01-01',
+  ])
+})
+
 test('encoded comparison paths load all packages including scoped names', async ({
   page,
 }) => {
@@ -638,13 +664,14 @@ test.describe('chart labels', () => {
 test('blocked storage still allows startup and theme switching', async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    Object.defineProperty(window, 'localStorage', {
-      get() {
-        throw new DOMException('Storage denied', 'SecurityError')
-      },
-    }),
-  )
+  await page.addInitScript(() => {
+    for (const storage of ['localStorage', 'caches'])
+      Object.defineProperty(window, storage, {
+        get() {
+          throw new DOMException('Storage denied', 'SecurityError')
+        },
+      })
+  })
   await page.goto('/compare/vite')
   await expect(page.locator('canvas')).toBeVisible()
   const toggle = page.getByRole('button', { name: 'Dark mode' })

@@ -69,6 +69,20 @@ export const search = cached(async (query) => {
 export const validName = (name: string) =>
   name.length <= 214 && /^(@[\w~-][\w.~-]*\/)?[\w~-][\w.~-]*$/.test(name)
 
+// History survives reloads until npm reports a new day.
+let store: Promise<Cache | undefined> | undefined
+async function openStore(day: string) {
+  const prefix = 'npm-history-'
+  try {
+    for (const key of await caches.keys())
+      if (key.startsWith(prefix) && key !== prefix + day)
+        await caches.delete(key)
+    return await caches.open(prefix + day)
+  } catch {
+    // Browsers only offer this storage on secure pages and can deny access.
+  }
+}
+
 export async function latestDay(): Promise<string> {
   const response = await request<{ end: unknown } | null>(
     'https://api.npmjs.org/downloads/point/last-day',
@@ -76,13 +90,22 @@ export async function latestDay(): Promise<string> {
   const end = response?.end
   if (!validDate(end) || end > new Date().toISOString().slice(0, 10))
     throw new Error('npm returned an invalid reporting date.')
+  store = openStore(end)
   return end
 }
 
-async function chunk(name: string, first: string, last: string) {
+async function chunk(
+  name: string,
+  first: string,
+  last: string,
+): Promise<number[]> {
+  const url = `https://api.npmjs.org/downloads/range/${first}:${last}/${name}`
+  const cache = await store
+  const saved = await cache?.match(url).catch(() => undefined)
+  if (saved) return saved.json()
   const response = await request<{
     downloads: { day: string; downloads: number }[]
-  } | null>(`https://api.npmjs.org/downloads/range/${first}:${last}/${name}`)
+  } | null>(url)
   const downloads = response?.downloads
   const start = Date.parse(first)
   if (
@@ -96,7 +119,10 @@ async function chunk(name: string, first: string, last: string) {
     )
   )
     throw new Error('npm returned incomplete history.')
-  return downloads.map((entry) => entry.downloads)
+  const counts = downloads.map((entry) => entry.downloads)
+  // Saving is optional, for example when the storage is full.
+  void cache?.put(url, Response.json(counts)).catch(() => undefined)
+  return counts
 }
 
 type Block = {
