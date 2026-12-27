@@ -18,7 +18,9 @@ export function readView(url: URL) {
           return ''
         }
       })
-    : examples
+    : url.pathname === '/'
+      ? examples
+      : []
   const unique = [...new Set(packages)]
   const names = unique.filter(validName).slice(0, 5)
   const hidden = names.filter((name) => q.getAll('hide').includes(name))

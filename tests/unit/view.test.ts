@@ -50,6 +50,10 @@ test('malformed package links preserve valid names and never silently substitute
     rejected: true,
   })
   expect(read('/compare/%ZZ')).toMatchObject({ names: [], rejected: true })
+  expect(read('/compare/?range=1y')).toMatchObject({
+    names: [],
+    rejected: false,
+  })
   expect(read('/')).toMatchObject({
     names: ['vite', 'tailwindcss', 'svelte', 'uplot'],
     rejected: false,

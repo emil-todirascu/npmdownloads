@@ -332,6 +332,12 @@
           </button>{/if}
       </div>
     {/each}
+    {#if names.length > 1}<button
+        class="px-2 py-1.5 text-xs font-medium text-muted hover:text-ink"
+        onclick={() => update({ names: [], hidden: [] })}
+      >
+        Clear all
+      </button>{/if}
   </div>
 {/if}
 

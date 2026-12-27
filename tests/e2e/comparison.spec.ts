@@ -86,6 +86,23 @@ test('packages keep their color when another is removed', async ({ page }) => {
   await expect(dot).toHaveCSS('background-color', color)
 })
 
+test('clearing the examples survives a reload and leaves room for a new search', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Clear all' }).click()
+  const empty = page.getByText('Search for a package to get started.')
+  await expect(empty).toBeVisible()
+  await page.reload()
+  await expect(empty).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  const input = page.getByLabel('Search npm packages')
+  await input.fill('react')
+  await input.press('Enter')
+  await expect(page.getByRole('rowheader')).toHaveText('react')
+  await expect(empty).toHaveCount(0)
+})
+
 test('copied link and browser history restore the comparison', async ({
   page,
   context,

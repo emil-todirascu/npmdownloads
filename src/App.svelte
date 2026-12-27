@@ -167,6 +167,11 @@
       </p>
     {/if}
     <main class="py-8">
+      {#if !view.names.length && !view.rejected}
+        <p class="py-16 text-center text-muted">
+          Search for a package to get started.
+        </p>
+      {/if}
       {@render comparison()}
     </main>
     <footer class="pb-8 text-xs text-muted">
