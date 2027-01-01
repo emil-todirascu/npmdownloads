@@ -7,16 +7,15 @@
   import Search from './Search.svelte'
   import Share, { type Exporter } from './Share.svelte'
   import { latestDay, validName } from './npm'
-  import { pathFor, readView, type View } from './view'
+  import { comparisonPath, pathFor, readView, type View } from './view'
 
   let view = $state.raw(readView(new URL(location.href)))
   let latest = $state.raw(latestDay())
   let chart = $state.raw<Exporter | null>()
 
   function update(patch: Partial<View>) {
-    const next = { ...view, ...patch, rejected: false }
+    const next = { ...view, ...patch, home: false, rejected: false }
     const path = pathFor(next)
-    // The title reads the new address, so it has to change before the view.
     if (location.pathname + location.search !== path)
       history.pushState(null, '', path)
     view = next
@@ -33,12 +32,29 @@
     return ''
   }
 
-  // The home page only shows examples, so it keeps the general title.
+  const popular = [
+    ['react', 'vue'],
+    ['svelte', 'vue'],
+    ['vite', 'webpack'],
+  ]
+  const isComparison = $derived(!view.home && view.names.length > 0)
   const title = $derived(
-    view.names.length && location.pathname !== '/'
+    isComparison
       ? view.names.join(' vs ') + ' – npm downloads'
       : 'npm downloads – Compare npm package downloads',
   )
+
+  const description = document.querySelector<HTMLMetaElement>(
+    'meta[name="description"]',
+  )!
+  const homeDescription = description.content
+  $effect(() => {
+    description.content = !isComparison
+      ? homeDescription
+      : view.names.length === 1
+        ? `Track ${view.names[0]} npm downloads over time, including weekly and monthly totals and year-over-year change.`
+        : `Compare npm downloads for ${view.names.join(' vs ')} over time, including weekly and monthly totals and year-over-year change.`
+  })
 
   // An embed is only ever loaded at its own address, with no way to navigate.
   const embed = location.pathname.startsWith('/embed/')
@@ -72,7 +88,15 @@
 <svelte:head>
   <title>{title}</title>
   <meta name="theme-color" content={dark ? '#0a0a0a' : '#fafafa'} />
-  {#if embed}<meta name="robots" content="noindex" />{/if}
+  {#if embed || !view.names.length}
+    <meta name="robots" content="noindex" />
+  {:else}
+    <link
+      rel="canonical"
+      href={'https://npmdownloads.com' +
+        (view.home ? '/' : comparisonPath(view.names))}
+    />
+  {/if}
 </svelte:head>
 
 <svelte:window
@@ -175,6 +199,22 @@
       {@render comparison()}
     </main>
     <footer class="pb-8 text-xs text-muted">
+      {#if view.home}
+        <nav
+          aria-label="Popular comparisons"
+          class="mb-4 flex flex-wrap items-center gap-x-4"
+        >
+          <span class="max-sm:basis-full">Popular comparisons</span>
+          {#each popular as names (names)}
+            <a
+              class="py-3 text-ink hover:underline"
+              href={comparisonPath(names)}
+            >
+              {names.join(' vs ')}
+            </a>
+          {/each}
+        </nav>
+      {/if}
       Not affiliated with npm, Inc.
     </footer>
   </div>

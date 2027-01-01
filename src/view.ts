@@ -36,6 +36,7 @@ export function readView(url: URL) {
     intervals.find((i) => i === q.get('interval')) ??
     (ranges[range] <= 30 ? 'daily' : 'weekly')
   return {
+    home: url.pathname === '/',
     names,
     rejected: names.length !== unique.length,
     hidden: hidden.length === names.length ? [] : hidden,
@@ -49,6 +50,10 @@ export function readView(url: URL) {
 }
 
 export type View = ReturnType<typeof readView>
+export function comparisonPath(names: string[]) {
+  return '/compare/' + [...names].sort().join('%2C').replaceAll('@', '%40')
+}
+
 export function pathFor(v: View) {
   const q = new URLSearchParams({
     range: v.range.toLowerCase(),

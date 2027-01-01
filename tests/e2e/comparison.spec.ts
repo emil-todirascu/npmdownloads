@@ -133,6 +133,9 @@ test('tab title follows the comparison, and theme color follows the theme', asyn
   page,
 }) => {
   await page.goto('/')
+  const canonical = page.locator('link[rel=canonical]')
+  const description = page.locator('meta[name=description]')
+  const homeDescription = await description.getAttribute('content')
   const home = 'npm downloads – Compare npm package downloads'
   await expect(page).toHaveTitle(home)
   const input = page.getByLabel('Search npm packages')
@@ -147,7 +150,14 @@ test('tab title follows the comparison, and theme color follows the theme', asyn
   await expect(page).toHaveTitle(
     'vite vs tailwindcss vs svelte vs uplot vs react – npm downloads',
   )
+  await expect(canonical).toHaveAttribute(
+    'href',
+    'https://npmdownloads.com/compare/react%2Csvelte%2Ctailwindcss%2Cuplot%2Cvite',
+  )
+  await expect(description).toHaveAttribute('content', /vs react/)
   await page.goBack()
+  await expect(canonical).toHaveAttribute('href', 'https://npmdownloads.com/')
+  await expect(description).toHaveAttribute('content', homeDescription!)
   await expect(page).toHaveTitle(home)
   const themeColor = page.locator('meta[name=theme-color]')
   await expect(themeColor).toHaveAttribute('content', '#fafafa')
@@ -841,4 +851,44 @@ test('a full comparison preserves the search for another attempt', async ({
     'd',
     'vite',
   ])
+})
+
+test('canonical URLs ignore package order and chart settings', async ({
+  page,
+}) => {
+  const canonical = page.locator('link[rel=canonical]')
+  const description = page.locator('meta[name=description]')
+  await page.goto('/compare/vue,@types/node,react?scale=log&hide=vue')
+  await expect(canonical).toHaveAttribute(
+    'href',
+    'https://npmdownloads.com/compare/%40types/node%2Creact%2Cvue',
+  )
+  await expect(description).toHaveAttribute(
+    'content',
+    /vue vs @types\/node vs react/,
+  )
+  await page.goto('/embed/react')
+  await expect(page.locator('meta[name=robots]')).toHaveAttribute(
+    'content',
+    'noindex',
+  )
+  await expect(canonical).toHaveCount(0)
+})
+
+test('homepage comparison links are listed in the sitemap', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/')
+  const links = page
+    .getByRole('navigation', { name: 'Popular comparisons' })
+    .getByRole('link')
+  await expect(links).toHaveCount(3)
+  const sitemap = await (await request.get('/sitemap.xml')).text()
+  for (const link of await links.all())
+    expect(sitemap).toContain(
+      `<loc>https://npmdownloads.com${await link.getAttribute('href')}</loc>`,
+    )
+  await links.first().click()
+  await expect(page).toHaveTitle('react vs vue – npm downloads')
 })
